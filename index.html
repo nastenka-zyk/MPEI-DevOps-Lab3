@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Сравнение московских событий</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background-color: #f5f5f5; color: #333; }
+        .events-grid { display: flex; gap: 20px; margin-bottom: 30px; flex-wrap: wrap; }
+        .event-card { background: white; padding: 20px; border-radius: 8px; border: 1px solid #ddd; width: 250px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        #comparison-table { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; margin-top: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #007bff; color: white; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        .checkbox-label { display: block; margin-top: 15px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <h1>Сравнение московских событий (Задача 26)</h1>
+    
+    <h2>1. Выберите события для сравнения:</h2>
+    <div id="events" class="events-grid">Загрузка карточек...</div>
+
+    <h2>2. Таблица сравнения:</h2>
+    <div id="comparison-table">Выберите события выше, чтобы увидеть их в таблице.</div>
+
+    <script>
+        const cards = document.getElementById('events');
+        const comparison = document.getElementById('comparison-table');
+        const selected = new Set();
+        const dateFormat = new Intl.DateTimeFormat('ru-RU', {
+            dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow'
+        });
+        const price = event => event.price_rub === 0 ? 'Бесплатно' : event.price_rub + ' ₽';
+        const criteria = [
+            ['Время проведения (МСК)', event =>
+                dateFormat.format(new Date(event.starts_at)) + ' — ' +
+                dateFormat.format(new Date(event.ends_at))],
+            ['Цена', price],
+            ['Возрастное ограничение', event => event.age_rating + '+'],
+            ['Свободных билетов', event => event.available_tickets]
+        ];
+
+        function element(tag, value) {
+            const node = document.createElement(tag);
+            node.textContent = value;
+            return node;
+        }
+
+        function renderComparison() {
+            if (!selected.size) {
+                comparison.textContent = 'Выберите события выше, чтобы увидеть их в таблице.';
+                return;
+            }
+
+            const table = document.createElement('table');
+            const header = table.createTHead().insertRow();
+            header.append(element('th', 'Критерий сравнения'));
+            for (const event of selected) {
+                const name = element('th', event.title);
+                name.scope = 'col';
+                header.append(name);
+            }
+
+            const body = table.createTBody();
+            for (const [label, format] of criteria) {
+                const row = body.insertRow();
+                const heading = element('th', label);
+                heading.scope = 'row';
+                row.append(heading);
+                for (const event of selected) row.append(element('td', format(event)));
+            }
+            comparison.replaceChildren(table);
+        }
+
+        function renderCard(event) {
+            const card = document.createElement('article');
+            card.className = 'event-card';
+            const label = element('label', ' Сравнить');
+            label.className = 'checkbox-label';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.setAttribute('aria-label', 'Сравнить: ' + event.title);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) selected.add(event);
+                else selected.delete(event);
+                renderComparison();
+            });
+            label.prepend(checkbox);
+            card.append(element('h3', event.title), element('p', price(event)), label);
+            cards.append(card);
+        }
+
+        async function loadEvents() {
+            try {
+                const events = [];
+                const pageSize = 100;
+                for (let page = 1; ; page++) {
+                    const response = await fetch('/api/v1/events?page_size=' + pageSize + '&page=' + page);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const result = await response.json();
+                    if (!Array.isArray(result.data) || !Number.isInteger(result.meta?.total)) {
+                        throw new Error('Неожиданный ответ API');
+                    }
+                    events.push(...result.data);
+                    if (!result.data.length || events.length >= result.meta.total) break;
+                }
+                cards.textContent = events.length ? '' : 'В каталоге пока нет событий.';
+                events.forEach(renderCard);
+            } catch (error) {
+                console.error(error);
+                const retry = element('button', 'Повторить');
+                retry.type = 'button';
+                retry.addEventListener('click', () => {
+                    cards.textContent = 'Загрузка карточек…';
+                    loadEvents();
+                });
+                cards.replaceChildren(element('p', 'Не удалось загрузить события.'), retry);
+            }
+        }
+
+        loadEvents();
+    </script>
+</body>
+</html>
