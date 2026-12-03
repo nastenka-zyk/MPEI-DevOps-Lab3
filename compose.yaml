@@ -1,6 +1,7 @@
 services:
   web:
     image: nginx:alpine
+    # Публикуем только Nginx и только на localhost.
     ports:
       - "127.0.0.1:8080:80"
     volumes:
@@ -13,6 +14,7 @@ services:
   backend:
     image: ghcr.io/nelkor/moscow-events:latest
     environment:
+      # Имя сервиса db разрешается во внутренней сети Compose.
       PG_HOST: db
       PG_DB_NAME: moscow_events
       PG_USER_NAME: events
@@ -28,9 +30,10 @@ services:
       POSTGRES_USER: events
       POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:-lab-local-password}
     volumes:
+      # Именованный том сохраняет базу после docker compose down.
       - events-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 3s
       timeout: 3s
       retries: 30
